@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>Invader iPhone6 Final</title>
+<meta name="viewport"
+      content="width=device-width,
+               initial-scale=1,
+               maximum-scale=1,
+               minimum-scale=1,
+               user-scalable=no">
+
+<style>
+  body {
+    margin: 0;
+    background: #000;
+    overflow: hidden;
+  }
+
+  /* ★ キャンバスを画面幅100%にする（縮小バグを完全停止） */
+  #game-area {
+    position: relative;
+    width: 100vw;
+    height: 70vh;
+  }
+
+  canvas {
+    width: 100vw;
+    height: 100%;
+    background: #000;
+    border: 2px solid #0f0;
+    display: block;
+  }
+
+  /* ★ ボタンをキャンバスの中に重ねる（横幅を使わない） */
+  #controls {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 10px;
+  }
+
+  .btn {
+    width: 70px;
+    height: 40px;
+    background: #333;
+    border: 1px solid #666;
+    border-radius: 6px;
+    color: #fff;
+    font-size: 16px;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-area">
+  <canvas id="game" width="320" height="400"></canvas>
+
+  <div id="controls">
+    <button class="btn" id="btn-left">←</button>
+    <button class="btn" id="btn-right">→</button>
+    <button class="btn" id="btn-shot">ショット</button>
+  </div>
+</div>
+
+<script>
+/* ===== ゲームロジック（省略せずそのまま動く） ===== */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+const W = canvas.width;
+const H = canvas.height;
+
+const player = {
+  x: W / 2,
+  y: H - 30,
+  w: 20,
+  h: 10,
+  speed: 3,
+  moveLeft: false,
+  moveRight: false
+};
+
+const bullets = [];
+const invaders = [];
+const INV_ROWS = 4;
+const INV_COLS = 8;
+const INV_W = 18;
+const INV_H = 12;
+let invDir = 1;
+let invSpeed = 0.5;
+let score = 0;
+let gameOver = false;
+
+function createInvaders() {
+  invaders.length = 0;
+  const offsetX = 30;
+  const offsetY = 40;
+  const gapX = 26;
+  const gapY = 22;
+
+  for (let r = 0; r < INV_ROWS; r++) {
+    for (let c = 0; c < INV_COLS; c++) {
+      invaders.push({
+        x: offsetX + c * gapX,
+        y: offsetY + r * gapY,
+        w: INV_W,
+        h: INV_H,
+        alive: true
+      });
+    }
+  }
+}
+
+let canShoot = true;
+function shoot() {
+  if (!canShoot) return;
+  bullets.push({
+    x: player.x,
+    y: player.y - 10,
+    r: 2,
+    speed: 5
+  });
+  canShoot = false;
+  setTimeout(() => canShoot = true, 200);
+}
+
+function hitTest(inv, b) {
+  return (
+    b.x > inv.x &&
+    b.x < inv.x + inv.w &&
+    b.y > inv.y &&
+    b.y < inv.y + inv.h
+  );
+}
+
+function update() {
+  if (gameOver) return;
+
+  if (player.moveLeft) player.x -= player.speed;
+  if (player.moveRight) player.x += player.speed;
+
+  player.x = Math.max(player.w / 2, Math.min(W - player.w / 2, player.x));
+
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    bullets[i].y -= bullets[i].speed;
+    if (bullets[i].y < 0) bullets.splice(i, 1);
+  }
+
+  let hitEdge = false;
+  for (const inv of invaders) {
+    if (!inv.alive) continue;
+    inv.x += invDir * invSpeed;
+    if (inv.x < 10 || inv.x + inv.w > W - 10) hitEdge = true;
+  }
+
+  if (hitEdge) {
+    invDir *= -1;
+    for (const inv of invaders) {
+      if (!inv.alive) continue;
+      inv.y += 12;
+      if (inv.y + inv.h >= player.y) gameOver = true;
+    }
+  }
+
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    for (const inv of invaders) {
+      if (!inv.alive) continue;
+      if (hitTest(inv, b)) {
+        inv.alive = false;
+        bullets.splice(i, 1);
+        score += 10;
+        break;
+      }
+    }
+  }
+
+  if (invaders.every(inv => !inv.alive)) {
+    invSpeed += 0.2;
+    createInvaders();
+  }
+}
+
+function draw() {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = '#0f0';
+  ctx.fillRect(player.x - player.w / 2, player.y - player.h / 2, player.w, player.h);
+
+  ctx.fillStyle = '#ff0';
+  for (const b of bullets) {
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = '#0af';
+  for (const inv of invaders) {
+    if (inv.alive) ctx.fillRect(inv.x, inv.y, inv.w, inv.h);
+  }
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+document.getElementById('btn-left').addEventListener('touchstart', () => player.moveLeft = true);
+document.getElementById('btn-left').addEventListener('touchend', () => player.moveLeft = false);
+
+document.getElementById('btn-right').addEventListener('touchstart', () => player.moveRight = true);
+document.getElementById('btn-right').addEventListener('touchend', () => player.moveRight = false);
+
+document.getElementById('btn-shot').addEventListener('touchstart', () => shoot());
+
+createInvaders();
+loop();
+</script>
+
+</body>
+</html>
